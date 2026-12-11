@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Storm Scales</title>
+<meta name="claude:search" content="An ambience player that mixes rain, wind and thunder with soft synth pads and bell notes in a musical key and scale you choose. Pick a mood preset or set each layer on a mixer, with a sleep timer. A dark, rain-streaked night window flashes with lightning when thunder rolls. Similar to a rain sounds app or a generative ambient music machine.">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0b1320">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b1320;--deep:#060b14;--card:#121d2e;--line:#22314a;--ink:#dfe7f2;--dim:#8da0bb;--rain:#7fb2ff;--bolt:#f4e7a1}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow-x:clip}
+h1,h2{margin:0;line-height:1.05}
+button,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--bolt);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#hero{position:relative;height:clamp(300px,48vh,520px);background:var(--deep);overflow:hidden}
+#sky{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hud{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:18px 16px;max-width:1240px;margin:0 auto}
+.hud h1{font-size:clamp(32px,6vw,52px);font-weight:800}
+.hud p{margin:6px 0 0;color:var(--dim);font-size:15px}
+.now{display:flex;align-items:end;gap:16px;flex-wrap:wrap}
+#play{width:76px;height:76px;border-radius:50%;border:0;background:var(--bolt);color:#141006;font-size:28px;cursor:pointer;display:grid;place-items:center;box-shadow:0 0 0 6px #f4e7a122}
+#play.on{background:var(--rain);color:#06101f}
+#status{font-size:15px;color:var(--dim)}
+#status b{display:block;color:var(--ink);font-size:22px}
+</style>
+<section id="hero">
+  <canvas id="sky"></canvas>
+  <div class="hud">
+    <div>
+      <h1>Storm Scales</h1>
+      <p>Rain, wind and thunder over warm pads in your key.</p>
+    </div>
+    <div class="now">
+      <button id="play" aria-label="Play">&#9654;</button>
+      <div id="status"><b id="chord">Stopped</b><span id="info">Push play to start the storm</span></div>
+    </div>
+  </div>
+</section>
+
+<style>
+main section{padding:22px 0 4px}
+h2{font-size:20px;margin-bottom:12px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x proximity}
+.chip{flex:none;min-height:44px;padding:8px 16px;border-radius:22px;border:1px solid var(--line);background:var(--card);cursor:pointer;scroll-snap-align:start}
+.chip[aria-pressed=true]{background:var(--rain);color:#06101f;border-color:var(--rain);font-weight:600}
+.keys{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px}
+@media(max-width:560px){.keys{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.key{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600}
+.key.sh{background:#0d1624}
+.key[aria-pressed=true]{background:var(--bolt);color:#141006;border-color:var(--bolt)}
+.key.in{box-shadow:inset 0 -4px 0 var(--rain)}
+.key.hit{background:var(--rain);color:#06101f}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+@media(max-width:720px){.row2{grid-template-columns:minmax(0,1fr)}}
+.hint{color:var(--dim);font-size:14px;margin:8px 0 0}
+</style>
+<main class="wrap">
+  <section>
+    <h2>Mood</h2>
+    <div class="chips" id="moods"></div>
+    <p class="hint" id="moodTxt"></p>
+  </section>
+  <section>
+    <h2>Key</h2>
+    <div class="keys" id="keys"></div>
+    <p class="hint">Blue line shows the notes in the selected scale.</p>
+  </section>
+  <section>
+    <h2>Scale</h2>
+    <div class="chips" id="scales"></div>
+  </section>
+
+<style>
+.mix{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:10px 24px}
+.sl{display:grid;grid-template-columns:7.5em minmax(0,1fr) 2.6em;align-items:center;gap:10px;min-height:44px}
+.sl label{font-size:15px}
+.sl output{color:var(--dim);font-size:14px;text-align:end}
+input[type=range]{width:100%;accent-color:var(--rain);height:28px}
+.grp{color:var(--bolt);font-size:14px;font-weight:600;grid-column:1/-1;margin-top:8px}
+.tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+select{min-height:44px;font-size:16px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:0 12px}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer}
+footer{color:var(--dim);font-size:14px;padding:28px 0 40px}
+</style>
+  <section>
+    <h2>Mixer</h2>
+    <div class="mix" id="mix"></div>
+  </section>
+  <section>
+    <h2>Sleep timer</h2>
+    <div class="tools">
+      <select id="timer" aria-label="Sleep timer">
+        <option value="0">Off</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">1 hour</option><option value="90">1.5 hours</option><option value="180">3 hours</option>
+      </select>
+      <button class="btn" id="boom">Thunder now</button>
+      <button class="btn" id="newChord">Next chord</button>
+      <span class="hint" id="tLeft"></span>
+    </div>
+  </section>
+  <footer>All sound is made live in your browser. No loops repeat. Keep this page open and the phone unmuted for sound.</footer>
+</main>
+
+<script>
+{
+const NOTES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const SCALES={
+ 'Green to Blue':[0,2,4,7,11],'Major':[0,2,4,5,7,9,11],'Minor':[0,2,3,5,7,8,10],'Dorian':[0,2,3,5,7,9,10],
+ 'Lydian':[0,2,4,6,7,9,11],'Mixolydian':[0,2,4,5,7,9,10],'Phrygian':[0,1,3,5,7,8,10],'Harmonic minor':[0,2,3,5,7,8,11],
+ 'Major pentatonic':[0,2,4,7,9],'Minor pentatonic':[0,3,5,7,10],'Hirajoshi':[0,2,3,7,8],'In-sen':[0,1,5,7,10],'Whole tone':[0,2,4,6,8,10]
+};
+const SL=[
+ ['g','Storm'],['rain','Rain',.5],['pour','Downpour',.3],['drip','Drops',.4],['wind','Wind',.2],['thunder','Thunder',.5],['often','Thunder rate',.35],
+ ['g','Music'],['pad','Pads',.7],['sub','Sub bass',.45],['notes','Bell notes',.3],['dens','Note density',.35],['chordLen','Chord length',.5],
+ ['g','Tone'],['warm','Brightness',.25],['space','Reverb',.6],['vol','Volume',.8]
+];
+const MOODS=[
+ {n:'Green to Blue',t:'Warm, dark and slow. Close to your track.',k:2,s:'Green to Blue',v:{rain:.5,pour:.25,drip:.35,wind:.15,thunder:.45,often:.3,pad:.8,sub:.5,notes:.25,dens:.3,chordLen:.6,warm:.2,space:.65},h:215},
+ {n:'Midnight storm',t:'Heavy rain and close thunder in a minor key.',k:1,s:'Minor',v:{rain:.85,pour:.7,drip:.5,wind:.45,thunder:.9,often:.75,pad:.55,sub:.6,notes:.15,dens:.2,chordLen:.7,warm:.15,space:.7},h:230},
+ {n:'Monsoon evening',t:'Steady monsoon rain, soft dorian pads.',k:9,s:'Dorian',v:{rain:.75,pour:.5,drip:.6,wind:.25,thunder:.4,often:.35,pad:.65,sub:.4,notes:.3,dens:.35,chordLen:.5,warm:.3,space:.55},h:190},
+ {n:'Dreamy',t:'Light rain, bright lydian bells.',k:5,s:'Lydian',v:{rain:.35,pour:.1,drip:.45,wind:.1,thunder:.2,often:.15,pad:.7,sub:.3,notes:.6,dens:.55,chordLen:.45,warm:.5,space:.8},h:260},
+ {n:'Melancholy',t:'Grey rain and slow minor chords.',k:4,s:'Harmonic minor',v:{rain:.6,pour:.3,drip:.3,wind:.3,thunder:.35,often:.25,pad:.75,sub:.45,notes:.25,dens:.25,chordLen:.75,warm:.18,space:.7},h:220},
+ {n:'Distant thunder',t:'Far rumbles, almost no rain.',k:7,s:'Mixolydian',v:{rain:.2,pour:.1,drip:.15,wind:.35,thunder:.7,often:.5,pad:.6,sub:.5,notes:.15,dens:.2,chordLen:.6,warm:.22,space:.75},h:240},
+ {n:'Zen garden',t:'Gentle rain with Japanese in-sen bells.',k:9,s:'In-sen',v:{rain:.4,pour:.1,drip:.55,wind:.1,thunder:.15,often:.1,pad:.45,sub:.25,notes:.55,dens:.4,chordLen:.55,warm:.35,space:.75},h:170},
+ {n:'Deep sleep',t:'Soft, dark and calm for sleep.',k:2,s:'Major pentatonic',v:{rain:.6,pour:.35,drip:.2,wind:.1,thunder:.2,often:.12,pad:.55,sub:.4,notes:.08,dens:.1,chordLen:.9,warm:.08,space:.6},h:225},
+ {n:'Tension',t:'Phrygian drones and a wild storm.',k:4,s:'Phrygian',v:{rain:.7,pour:.6,drip:.4,wind:.6,thunder:.8,often:.6,pad:.6,sub:.7,notes:.2,dens:.3,chordLen:.65,warm:.2,space:.65},h:250}
+];
+
+let S={key:2,scale:'Green to Blue',mood:'Green to Blue',hue:215};
+SL.forEach(r=>{if(r[0]!=='g')S[r[0]]=r[2]});
+try{const o=JSON.parse(localStorage.getItem('stormScales')||'null');if(o)Object.assign(S,o)}catch(e){}
+const save=()=>{try{localStorage.setItem('stormScales',JSON.stringify(S))}catch(e){}};
+
+const $=id=>document.getElementById(id);
+/* ---------- UI ---------- */
+function renderMoods(){
+ $('moods').innerHTML=MOODS.map((m,i)=>`<button class="chip" data-i="${i}" aria-pressed="${S.mood===m.n}">${m.n}</button>`).join('');
+ const m=MOODS.find(x=>x.n===S.mood);$('moodTxt').textContent=m?m.t:'Custom mix';
+}
+function renderKeys(){
+ const sc=SCALES[S.scale];
+ $('keys').innerHTML=NOTES.map((n,i)=>{const inS=sc.includes((i-S.key+12)%12);return `<button class="key${n.includes('#')?' sh':''}${inS?' in':''}" data-k="${i}" aria-pressed="${S.key===i}">${n}</button>`}).join('');
+}
+function renderScales(){
+ $('scales').innerHTML=Object.keys(SCALES).map(s=>`<button class="chip" data-s="${s}" aria-pressed="${S.scale===s}">${s}</button>`).join('');
+}
+function renderMix(){
+ $('mix').innerHTML=SL.map(r=>r[0]==='g'?`<div class="grp">${r[1]}</div>`:
+ `<div class="sl"><label for="r_${r[0]}">${r[1]}</label><input type="range" id="r_${r[0]}" data-p="${r[0]}" min="0" max="100" value="${Math.round(S[r[0]]*100)}"><output id="o_${r[0]}">${Math.round(S[r[0]]*100)}</output></div>`).join('');
+}
+renderMoods();renderKeys();renderScales();renderMix();
+
+$('moods').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(!b)return;const m=MOODS[+b.dataset.i];
+ Object.assign(S,m.v);S.key=m.k;S.scale=m.s;S.mood=m.n;S.hue=m.h;renderMoods();renderKeys();renderScales();renderMix();applyAll();retune();save()});
+$('keys').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;S.key=+b.dataset.k;custom();renderKeys();retune();save()});
+$('scales').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(!b)return;S.scale=b.dataset.s;custom();renderScales();renderKeys();retune();save()});
+$('mix').addEventListener('input',e=>{const p=e.target.dataset.p;if(!p)return;S[p]=e.target.value/100;$('o_'+p).textContent=e.target.value;custom();applyAll();save()});
+function custom(){if(S.mood!=='Custom'){S.mood='Custom';renderMoods()}}
+
+/* ---------- AUDIO ---------- */
+let ctx,bus,master,comp,rev,revG,dly,dlyG,padBus,padF,padG,subO,subG,noteBus,layers={},timers=[],playing=false,chordT=0,chordRoot=0,playingNotes=[];
+const mtof=m=>440*Math.pow(2,(m-69)/12);
+function noiseBuf(type,sec){
+ const sr=ctx.sampleRate,b=ctx.createBuffer(2,sr*sec,sr);
+ for(let c=0;c<2;c++){const d=b.getChannelData(c);let l=0,b0=0,b1=0,b2=0;
+  for(let i=0;i<d.length;i++){const w=Math.random()*2-1;
+   if(type==='w')d[i]=w*.5;
+   else if(type==='b'){l=(l+.02*w)/1.02;d[i]=l*3.5}
+   else{b0=.99765*b0+w*.099;b1=.963*b1+w*.2965;b2=.57*b2+w*1.0526;d[i]=(b0+b1+b2+w*.1848)*.12}}}
+ return b;
+}
+function impulse(sec){
+ const sr=ctx.sampleRate,b=ctx.createBuffer(2,sr*sec,sr);
+ for(let c=0;c<2;c++){const d=b.getChannelData(c);let lp=0;
+  for(let i=0;i<d.length;i++){const t=i/d.length;lp+=.25*((Math.random()*2-1)-lp);d[i]=lp*Math.pow(1-t,2.6)}}
+ return b;
+}
+function loopSrc(buf){const s=ctx.createBufferSource();s.buffer=buf;s.loop=true;s.loopStart=Math.random()*.5;s.start();return s}
+function build(){
+ ctx=new (window.AudioContext||window.webkitAudioContext)();
+ master=ctx.createGain();master.gain.value=0;
+ comp=ctx.createDynamicsCompressor();comp.threshold.value=-18;comp.ratio.value=3;
+ bus=ctx.createGain();bus.connect(comp);comp.connect(master);master.connect(ctx.destination);
+ rev=ctx.createConvolver();rev.buffer=impulse(6);revG=ctx.createGain();rev.connect(revG);revG.connect(bus);
+ dly=ctx.createDelay(2);dly.delayTime.value=.48;dlyG=ctx.createGain();dlyG.gain.value=.38;const dlf=ctx.createBiquadFilter();dlf.type='lowpass';dlf.frequency.value=1800;
+ dly.connect(dlf);dlf.connect(dlyG);dlyG.connect(dly);dlf.connect(rev);dlf.connect(bus);
+ const W=noiseBuf('w',4),P=noiseBuf('p',5),B=noiseBuf('b',6);
+ // rain
+ const r=loopSrc(W),rh=ctx.createBiquadFilter(),rl=ctx.createBiquadFilter(),rg=ctx.createGain();
+ rh.type='highpass';rh.frequency.value=700;rl.type='lowpass';rl.frequency.value=5000;r.connect(rh);rh.connect(rl);rl.connect(rg);rg.connect(bus);
+ const rs=ctx.createGain();rs.gain.value=.15;rg.connect(rs);rs.connect(rev);layers.rain={g:rg,f:rl};
+ // downpour
+ const p=loopSrc(P),pl=ctx.createBiquadFilter(),pg=ctx.createGain();pl.type='lowpass';pl.frequency.value=1100;p.connect(pl);pl.connect(pg);pg.connect(bus);layers.pour={g:pg,f:pl};
+ // wind
+ const w=loopSrc(B),wb=ctx.createBiquadFilter(),wg=ctx.createGain(),lfo=ctx.createOscillator(),lg=ctx.createGain();
+ wb.type='bandpass';wb.frequency.value=420;wb.Q.value=1.4;lfo.frequency.value=.06;lg.gain.value=260;lfo.connect(lg);lg.connect(wb.frequency);lfo.start();
+ const lfo2=ctx.createOscillator(),l2=ctx.createGain();lfo2.frequency.value=.09;l2.gain.value=.5;lfo2.connect(l2);const wa=ctx.createGain();wa.gain.value=1;l2.connect(wa.gain);lfo2.start();
+ w.connect(wb);wb.connect(wa);wa.connect(wg);wg.connect(bus);wg.connect(rev);layers.wind={g:wg};
+ // drops bus
+ layers.drip={g:ctx.createGain()};layers.drip.g.connect(bus);layers.drip.g.connect(rev);layers.dripBuf=W;
+ // thunder bus
+ layers.thunder={g:ctx.createGain()};const tr=ctx.createGain();tr.gain.value=.9;layers.thunder.g.connect(bus);layers.thunder.g.connect(tr);tr.connect(rev);
+ // pads
+ padBus=ctx.createGain();padF=ctx.createBiquadFilter();padF.type='lowpass';padF.Q.value=.6;padG=ctx.createGain();
+ padBus.connect(padF);padF.connect(padG);padG.connect(bus);const ps=ctx.createGain();ps.gain.value=.8;padG.connect(ps);ps.connect(rev);
+ // sub
+ subO=ctx.createOscillator();subO.type='sine';subG=ctx.createGain();const sf=ctx.createBiquadFilter();sf.type='lowpass';sf.frequency.value=160;
+ subO.connect(sf);sf.connect(subG);subG.connect(bus);subO.start();
+ // notes
+ noteBus=ctx.createGain();noteBus.connect(bus);noteBus.connect(dly);const ns=ctx.createGain();ns.gain.value=.9;noteBus.connect(ns);ns.connect(rev);
+}
+function set(param,v,t=.4){param.setTargetAtTime(v,ctx.currentTime,t)}
+function applyAll(){
+ if(!ctx)return;
+ const br=S.warm;
+ set(layers.rain.g.gain,S.rain*.55);set(layers.rain.f.frequency,2200+br*9000);
+ set(layers.pour.g.gain,S.pour*1.1);set(layers.pour.f.frequency,600+br*2200);
+ set(layers.wind.g.gain,S.wind*1.4);
+ set(layers.drip.g.gain,S.drip*.9);
+ set(layers.thunder.g.gain,S.thunder*1.6);
+ set(padG.gain,S.pad*.32);set(padF.frequency,260+br*br*4200+br*500);
+ set(subG.gain,S.sub*.5);set(noteBus.gain,S.notes*.5);
+ set(revG.gain,S.space*1.1);
+ if(playing)set(master.gain,S.vol*fadeMul,.6);
+}
+const scale=()=>SCALES[S.scale];
+function deg(i,base){const sc=scale(),n=sc.length;const o=Math.floor(i/n);return base+S.key+sc[((i%n)+n)%n]+12*o}
+function retune(){if(!ctx)return;set(subO.frequency,mtof(24+S.key+12),1.5);nextChord(true)}
+/* pads */
+function nextChord(soon){
+ if(!ctx||!playing)return;
+ const sc=scale(),n=sc.length,t=ctx.currentTime+(soon?.05:0);
+ const weights=[5,1,2,2,2,1.5,1];let pick=0,tot=0;for(let i=0;i<n;i++)tot+=weights[i%7];let r=Math.random()*tot;
+ for(let i=0;i<n;i++){r-=weights[i%7];if(r<=0){pick=i;break}}
+ if(Math.random()<.35)pick=0;chordRoot=pick;
+ const len=7+S.chordLen*16,att=2.5+S.chordLen*3,rel=5;
+ const idx=[pick,pick+2,pick+4,pick+(n>5?6:5)];
+ const notes=idx.map(i=>deg(i,45));notes.push(deg(pick,33));
+ if(Math.random()<.5)notes.push(deg(pick+(n>5?8:7),45));
+ playingNotes=notes.map(m=>(m%12+12)%12);
+ notes.forEach((m,j)=>{
+  const g=ctx.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(j===4?.22:.13,t+att);g.gain.setValueAtTime(j===4?.22:.13,t+len);g.gain.linearRampToValueAtTime(0,t+len+rel);
+  const pan=ctx.createStereoPanner?ctx.createStereoPanner():null;if(pan){pan.pan.value=(j%2?1:-1)*(.2+Math.random()*.4);g.connect(pan);pan.connect(padBus)}else g.connect(padBus);
+  ['sawtooth','sawtooth','triangle'].forEach((ty,k)=>{const o=ctx.createOscillator();o.type=ty;o.frequency.value=mtof(m)*(k===2?.5:1);o.detune.value=k===2?0:(k?9:-9)+Math.random()*4;
+   const vib=ctx.createOscillator(),vg=ctx.createGain();vib.frequency.value=.15+Math.random()*.2;vg.gain.value=3;vib.connect(vg);vg.connect(o.detune);
+   o.connect(g);o.start(t);vib.start(t);o.stop(t+len+rel+.1);vib.stop(t+len+rel+.1)});
+ });
+ $('chord').textContent=NOTES[(deg(pick,0)%12+12)%12]+' chord in '+NOTES[S.key]+' '+S.scale;
+ $('info').textContent=S.mood==='Custom'?'Custom mix':S.mood;
+ clearTimeout(chordT);chordT=setTimeout(()=>nextChord(false),len*1000);
+ hlKeys();
+}
+function hlKeys(){document.querySelectorAll('.key').forEach(b=>b.classList.toggle('hit',playingNotes.includes(+b.dataset.k)&&S.pad>.05))}
+/* bells */
+function bellLoop(){
+ if(!playing)return;
+ const wait=(6-S.dens*5.4)*(.4+Math.random()*1.2);
+ if(S.notes>.01){const t=ctx.currentTime,sc=scale(),n=sc.length;
+  let i=chordRoot+[0,2,4,0,2,4,1,3,5][Math.floor(Math.random()*9)]+n*(Math.random()<.5?0:1);
+  const m=deg(i,69),g=ctx.createGain(),pan=ctx.createStereoPanner?ctx.createStereoPanner():null;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.18,t+.012);g.gain.exponentialRampToValueAtTime(.0005,t+4.5);
+  [[1,'sine',1],[2.01,'sine',.25],[3,'triangle',.06]].forEach(([r,ty,a])=>{const o=ctx.createOscillator(),og=ctx.createGain();o.type=ty;o.frequency.value=mtof(m)*r;og.gain.value=a;o.connect(og);og.connect(g);o.start(t);o.stop(t+4.6)});
+  if(pan){pan.pan.value=Math.random()*1.4-.7;g.connect(pan);pan.connect(noteBus)}else g.connect(noteBus);
+  flashKey((m%12+12)%12);}
+ timers.push(setTimeout(bellLoop,wait*1000));
+}
+function flashKey(k){const b=document.querySelector(`.key[data-k="${k}"]`);if(!b)return;b.style.outline='2px solid var(--bolt)';setTimeout(()=>b.style.outline='',500)}
+/* drops */
+function dropLoop(){
+ if(!playing)return;
+ const t=ctx.currentTime,cnt=Math.round(1+S.drip*6+S.rain*3);
+ if(S.drip>.01)for(let i=0;i<cnt;i++){const at=t+Math.random()*.12,s=ctx.createBufferSource();s.buffer=layers.dripBuf;
+  const f=ctx.createBiquadFilter();f.type='bandpass';f.frequency.value=1400+Math.random()*(2500+S.warm*5000);f.Q.value=6+Math.random()*10;
+  const g=ctx.createGain();g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(.25+Math.random()*.5,at+.002);g.gain.exponentialRampToValueAtTime(.001,at+.03+Math.random()*.05);
+  s.connect(f);f.connect(g);
+  if(ctx.createStereoPanner){const p=ctx.createStereoPanner();p.pan.value=Math.random()*2-1;g.connect(p);p.connect(layers.drip.g)}else g.connect(layers.drip.g);
+  s.start(at,Math.random()*3,.1)}
+ timers.push(setTimeout(dropLoop,120));
+}
+/* thunder */
+function thunder(force){
+ if(!ctx||!playing)return;
+ const dist=force?.2+Math.random()*.3:Math.random(),sr=ctx.sampleRate,len=6+Math.random()*8,N=Math.floor(sr*len);
+ const b=ctx.createBuffer(2,N,sr);
+ const bumps=[];for(let i=0;i<4+Math.random()*5;i++)bumps.push([Math.random()*len*.6+.2,.3+Math.random()*1.4,.3+Math.random()*.7]);
+ for(let c=0;c<2;c++){const d=b.getChannelData(c);let l=0,l2=0;
+  for(let i=0;i<N;i++){const tt=i/sr,w=Math.random()*2-1;l=(l+.02*w)/1.02;l2+=.08*(w-l2);
+   let env=Math.exp(-tt/(len*.35));for(const [bt,bw,ba] of bumps){const x=(tt-bt)/bw;env+=ba*Math.exp(-(x**2))*Math.exp(-tt/len)}
+   const crack=dist<.4?Math.exp(-tt*7)*(1-dist*2.2):0;
+   d[i]=(l*3.2*env+l2*crack*.9)*Math.min(1,tt*30)}}
+ const s=ctx.createBufferSource();s.buffer=b;const f=ctx.createBiquadFilter();f.type='lowpass';f.frequency.value=140+(1-dist)*900+S.warm*400;
+ const g=ctx.createGain();g.gain.value=(1-dist*.65)*.9;s.connect(f);f.connect(g);g.connect(layers.thunder.g);
+ const delay=.2+dist*2.2;s.start(ctx.currentTime+delay);
+ bolt(1-dist);
+}
+function thunderLoop(){
+ if(!playing)return;
+ if(S.thunder>.02&&S.often>.01&&Math.random()<S.often*S.often*.09+.004)thunder();
+ timers.push(setTimeout(thunderLoop,1000));
+}
+/* transport */
+let fadeMul=1,endAt=0,tick=0;
+async function start(){
+ if(!ctx)build();
+ try{await ctx.resume()}catch(e){}
+ playing=true;fadeMul=1;applyAll();set(master.gain,S.vol,1.2);
+ retune();bellLoop();dropLoop();thunderLoop();
+ setTimer();
+ $('play').classList.add('on');$('play').innerHTML='&#10074;&#10074;';$('play').setAttribute('aria-label','Stop');
+ try{if(navigator.wakeLock)wake=await navigator.wakeLock.request('screen')}catch(e){}
+}
+let wake=null;
+function stop(){
+ playing=false;timers.forEach(clearTimeout);timers=[];clearTimeout(chordT);clearInterval(tick);
+ if(ctx)set(master.gain,0,.5);
+ $('play').classList.remove('on');$('play').innerHTML='&#9654;';$('play').setAttribute('aria-label','Play');
+ $('chord').textContent='Stopped';$('info').textContent='Push play to start the storm';$('tLeft').textContent='';
+ playingNotes=[];hlKeys();try{wake&&wake.release()}catch(e){}
+}
+$('play').addEventListener('click',()=>playing?stop():start());
+$('boom').addEventListener('click',()=>{if(!playing)start().then(()=>thunder(true));else thunder(true)});
+$('newChord').addEventListener('click',()=>nextChord(true));
+function setTimer(){
+ clearInterval(tick);const m=+$('timer').value;if(!m||!playing){endAt=0;$('tLeft').textContent='';fadeMul=1;return}
+ endAt=Date.now()+m*60000;
+ tick=setInterval(()=>{const left=endAt-Date.now();
+  if(left<=0){stop();$('timer').value='0';return}
+  const mm=Math.ceil(left/60000);$('tLeft').textContent='Stops in '+mm+' min';
+  const nf=left<120000?left/120000:1;if(Math.abs(nf-fadeMul)>.01){fadeMul=nf;set(master.gain,S.vol*fadeMul,1)}},1000);
+}
+$('timer').addEventListener('change',setTimer);
+
+/* ---------- SKY ---------- */
+const cv=$('sky'),cx=cv.getContext('2d');let W2=0,H2=0,drops=[],flash=0,boltPath=null;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function size(){const r=cv.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);W2=r.width;H2=r.height;cv.width=W2*d;cv.height=H2*d;cx.setTransform(d,0,0,d,0,0)}
+const skyObs=new ResizeObserver(size);skyObs.observe(cv);
+for(let i=0;i<260;i++)drops.push({x:Math.random(),y:Math.random(),z:.3+Math.random()*.7});
+function bolt(power){
+ flash=.5+power*.5;if(reduce)return;
+ let x=W2*(.15+Math.random()*.7),y=0;const pts=[[x,y]];
+ while(y<H2*(.5+Math.random()*.4)){y+=10+Math.random()*24;x+=(Math.random()-.5)*36;pts.push([x,y])}
+ boltPath=pts;
+}
+function frame(){
+ const h=S.hue,amt=playing?Math.max(S.rain,S.pour*.8,.12):.15;
+ const g=cx.createLinearGradient(0,0,0,H2);g.addColorStop(0,`hsl(${h} 45% ${8+flash*40}%)`);g.addColorStop(1,`hsl(${h} 40% ${4+flash*14}%)`);
+ cx.fillStyle=g;cx.fillRect(0,0,W2,H2);
+ // hills
+ cx.fillStyle=`hsl(${h} 35% ${3+flash*8}%)`;cx.beginPath();cx.moveTo(0,H2);
+ for(let x=0;x<=W2;x+=20)cx.lineTo(x,H2*.82-Math.sin(x/140+1)*18-Math.sin(x/53)*8);cx.lineTo(W2,H2);cx.fill();
+ if(boltPath&&flash>.25){cx.strokeStyle=`rgba(244,231,161,${flash})`;cx.lineWidth=2.2;cx.shadowColor='#f4e7a1';cx.shadowBlur=18;cx.beginPath();boltPath.forEach((p,i)=>i?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]));cx.stroke();cx.shadowBlur=0}
+ const n=Math.floor(drops.length*Math.min(1,amt*1.2)),wind=(playing?S.wind:0)*.25+.06;
+ cx.strokeStyle='rgba(127,178,255,.45)';cx.lineWidth=1;cx.beginPath();
+ for(let i=0;i<n;i++){const d=drops[i];const x=d.x*W2,y=d.y*H2,l=8+d.z*16;cx.moveTo(x,y);cx.lineTo(x-wind*l,y+l);
+  if(!reduce){d.y+=(.012+d.z*.02);d.x-=wind*.004;if(d.y>1){d.y=-.05;d.x=Math.random()*1.1}if(d.x<-.05)d.x=1.05}}
+ cx.stroke();
+ flash*=.88;if(flash<.02){flash=0;boltPath=null}
+ requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+}
+</script>
+<script>
+if('serviceWorker' in navigator&&location.protocol==='https:'){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
+</script>
+</body>
+</html>
