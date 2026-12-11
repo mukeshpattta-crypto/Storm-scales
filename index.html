@@ -171,7 +171,7 @@ $('mix').addEventListener('input',e=>{const p=e.target.dataset.p;if(!p)return;S[
 function custom(){if(S.mood!=='Custom'){S.mood='Custom';renderMoods()}}
 
 /* ---------- AUDIO ---------- */
-let ctx,bus,master,comp,rev,revG,dly,dlyG,padBus,padF,padG,subO,subG,noteBus,layers={},timers=[],playing=false,chordT=0,chordRoot=0,playingNotes=[];
+let padLfo,padLfoG,ctx,bus,master,comp,rev,revG,dly,dlyG,padBus,padF,padG,subO,subG,noteBus,layers={},timers=[],playing=false,chordT=0,chordRoot=0,playingNotes=[];
 const mtof=m=>440*Math.pow(2,(m-69)/12);
 function noiseBuf(type,sec){
  const sr=ctx.sampleRate,b=ctx.createBuffer(2,sr*sec,sr);
@@ -182,6 +182,13 @@ function noiseBuf(type,sec){
    else{b0=.99765*b0+w*.099;b1=.963*b1+w*.2965;b2=.57*b2+w*1.0526;d[i]=(b0+b1+b2+w*.1848)*.12}}}
  return b;
 }
+function dropBuf(sec){
+ const sr=ctx.sampleRate,N=sr*sec,b=ctx.createBuffer(2,N,sr);
+ for(let c=0;c<2;c++){const d=b.getChannelData(c);
+  for(let k=0;k<sec*70;k++){const at=Math.floor(Math.random()*N),f=900+Math.random()*3200,tau=.004+Math.random()*.012,a=.08+Math.random()*.25,L=Math.floor(sr*tau*6),w=2*Math.PI*f/sr;
+   for(let i=0;i<L;i++){const t=i/sr;d[(at+i)%N]+=a*Math.sin(w*i*(1-i/L*.25))*Math.exp(-t/tau)*(1-Math.exp(-t/.0015))}}}
+ return b;
+}
 function impulse(sec){
  const sr=ctx.sampleRate,b=ctx.createBuffer(2,sr*sec,sr);
  for(let c=0;c<2;c++){const d=b.getChannelData(c);let lp=0;
@@ -190,11 +197,12 @@ function impulse(sec){
 }
 function loopSrc(buf){const s=ctx.createBufferSource();s.buffer=buf;s.loop=true;s.loopStart=Math.random()*.5;s.start();return s}
 function build(){
- ctx=new (window.AudioContext||window.webkitAudioContext)();
+ const AC=window.AudioContext||window.webkitAudioContext;try{ctx=new AC({latencyHint:'playback'})}catch(e){ctx=new AC()}
  master=ctx.createGain();master.gain.value=0;
  comp=ctx.createDynamicsCompressor();comp.threshold.value=-18;comp.ratio.value=3;
- bus=ctx.createGain();bus.connect(comp);comp.connect(master);master.connect(ctx.destination);
- rev=ctx.createConvolver();rev.buffer=impulse(6);revG=ctx.createGain();rev.connect(revG);revG.connect(bus);
+ const lim=ctx.createDynamicsCompressor();lim.threshold.value=-4;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=.003;lim.release.value=.15;
+ bus=ctx.createGain();bus.gain.value=.7;bus.connect(comp);comp.connect(master);master.connect(lim);lim.connect(ctx.destination);
+ rev=ctx.createConvolver();rev.buffer=impulse(4);revG=ctx.createGain();rev.connect(revG);revG.connect(bus);
  dly=ctx.createDelay(2);dly.delayTime.value=.48;dlyG=ctx.createGain();dlyG.gain.value=.38;const dlf=ctx.createBiquadFilter();dlf.type='lowpass';dlf.frequency.value=1800;
  dly.connect(dlf);dlf.connect(dlyG);dlyG.connect(dly);dlf.connect(rev);dlf.connect(bus);
  const W=noiseBuf('w',4),P=noiseBuf('p',5),B=noiseBuf('b',6);
@@ -210,10 +218,12 @@ function build(){
  const lfo2=ctx.createOscillator(),l2=ctx.createGain();lfo2.frequency.value=.09;l2.gain.value=.5;lfo2.connect(l2);const wa=ctx.createGain();wa.gain.value=1;l2.connect(wa.gain);lfo2.start();
  w.connect(wb);wb.connect(wa);wa.connect(wg);wg.connect(bus);wg.connect(rev);layers.wind={g:wg};
  // drops bus
- layers.drip={g:ctx.createGain()};layers.drip.g.connect(bus);layers.drip.g.connect(rev);layers.dripBuf=W;
+ const dp=loopSrc(dropBuf(8)),df=ctx.createBiquadFilter();df.type='lowpass';df.frequency.value=4000;
+ layers.drip={g:ctx.createGain(),f:df};dp.connect(df);df.connect(layers.drip.g);layers.drip.g.connect(bus);layers.drip.g.connect(rev);
  // thunder bus
  layers.thunder={g:ctx.createGain()};const tr=ctx.createGain();tr.gain.value=.9;layers.thunder.g.connect(bus);layers.thunder.g.connect(tr);tr.connect(rev);
  // pads
+ padLfo=ctx.createOscillator();padLfo.frequency.value=.18;padLfoG=ctx.createGain();padLfoG.gain.value=4;padLfo.connect(padLfoG);padLfo.start();
  padBus=ctx.createGain();padF=ctx.createBiquadFilter();padF.type='lowpass';padF.Q.value=.6;padG=ctx.createGain();
  padBus.connect(padF);padF.connect(padG);padG.connect(bus);const ps=ctx.createGain();ps.gain.value=.8;padG.connect(ps);ps.connect(rev);
  // sub
@@ -229,7 +239,7 @@ function applyAll(){
  set(layers.rain.g.gain,S.rain*.55);set(layers.rain.f.frequency,2200+br*9000);
  set(layers.pour.g.gain,S.pour*1.1);set(layers.pour.f.frequency,600+br*2200);
  set(layers.wind.g.gain,S.wind*1.4);
- set(layers.drip.g.gain,S.drip*.9);
+ set(layers.drip.g.gain,S.drip*1.2);set(layers.drip.f.frequency,1800+br*6000);
  set(layers.thunder.g.gain,S.thunder*1.6);
  set(padG.gain,S.pad*.32);set(padF.frequency,260+br*br*4200+br*500);
  set(subG.gain,S.sub*.5);set(noteBus.gain,S.notes*.5);
@@ -249,14 +259,12 @@ function nextChord(soon){
  const len=7+S.chordLen*16,att=2.5+S.chordLen*3,rel=5;
  const idx=[pick,pick+2,pick+4,pick+(n>5?6:5)];
  const notes=idx.map(i=>deg(i,45));notes.push(deg(pick,33));
- if(Math.random()<.5)notes.push(deg(pick+(n>5?8:7),45));
- playingNotes=notes.map(m=>(m%12+12)%12);
+  playingNotes=notes.map(m=>(m%12+12)%12);
  notes.forEach((m,j)=>{
   const g=ctx.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(j===4?.22:.13,t+att);g.gain.setValueAtTime(j===4?.22:.13,t+len);g.gain.linearRampToValueAtTime(0,t+len+rel);
   const pan=ctx.createStereoPanner?ctx.createStereoPanner():null;if(pan){pan.pan.value=(j%2?1:-1)*(.2+Math.random()*.4);g.connect(pan);pan.connect(padBus)}else g.connect(padBus);
-  ['sawtooth','sawtooth','triangle'].forEach((ty,k)=>{const o=ctx.createOscillator();o.type=ty;o.frequency.value=mtof(m)*(k===2?.5:1);o.detune.value=k===2?0:(k?9:-9)+Math.random()*4;
-   const vib=ctx.createOscillator(),vg=ctx.createGain();vib.frequency.value=.15+Math.random()*.2;vg.gain.value=3;vib.connect(vg);vg.connect(o.detune);
-   o.connect(g);o.start(t);vib.start(t);o.stop(t+len+rel+.1);vib.stop(t+len+rel+.1)});
+  ['sawtooth','triangle'].forEach((ty,k)=>{const o=ctx.createOscillator();o.type=ty;o.frequency.value=mtof(m)*(k?.5:1);o.detune.value=k?0:(j%2?7:-7);
+   padLfoG.connect(o.detune);o.connect(g);o.start(t);o.stop(t+len+rel+.1)});
  });
  $('chord').textContent=NOTES[(deg(pick,0)%12+12)%12]+' chord in '+NOTES[S.key]+' '+S.scale;
  $('info').textContent=S.mood==='Custom'?'Custom mix':S.mood;
@@ -272,37 +280,26 @@ function bellLoop(){
   let i=chordRoot+[0,2,4,0,2,4,1,3,5][Math.floor(Math.random()*9)]+n*(Math.random()<.5?0:1);
   const m=deg(i,69),g=ctx.createGain(),pan=ctx.createStereoPanner?ctx.createStereoPanner():null;
   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.18,t+.012);g.gain.exponentialRampToValueAtTime(.0005,t+4.5);
-  [[1,'sine',1],[2.01,'sine',.25],[3,'triangle',.06]].forEach(([r,ty,a])=>{const o=ctx.createOscillator(),og=ctx.createGain();o.type=ty;o.frequency.value=mtof(m)*r;og.gain.value=a;o.connect(og);og.connect(g);o.start(t);o.stop(t+4.6)});
+  [[1,'sine',1],[2.01,'sine',.22]].forEach(([r,ty,a])=>{const o=ctx.createOscillator(),og=ctx.createGain();o.type=ty;o.frequency.value=mtof(m)*r;og.gain.value=a;o.connect(og);og.connect(g);o.start(t);o.stop(t+4.6)});
   if(pan){pan.pan.value=Math.random()*1.4-.7;g.connect(pan);pan.connect(noteBus)}else g.connect(noteBus);
   flashKey((m%12+12)%12);}
  timers.push(setTimeout(bellLoop,wait*1000));
 }
 function flashKey(k){const b=document.querySelector(`.key[data-k="${k}"]`);if(!b)return;b.style.outline='2px solid var(--bolt)';setTimeout(()=>b.style.outline='',500)}
-/* drops */
-function dropLoop(){
- if(!playing)return;
- const t=ctx.currentTime,cnt=Math.round(1+S.drip*6+S.rain*3);
- if(S.drip>.01)for(let i=0;i<cnt;i++){const at=t+Math.random()*.12,s=ctx.createBufferSource();s.buffer=layers.dripBuf;
-  const f=ctx.createBiquadFilter();f.type='bandpass';f.frequency.value=1400+Math.random()*(2500+S.warm*5000);f.Q.value=6+Math.random()*10;
-  const g=ctx.createGain();g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(.25+Math.random()*.5,at+.002);g.gain.exponentialRampToValueAtTime(.001,at+.03+Math.random()*.05);
-  s.connect(f);f.connect(g);
-  if(ctx.createStereoPanner){const p=ctx.createStereoPanner();p.pan.value=Math.random()*2-1;g.connect(p);p.connect(layers.drip.g)}else g.connect(layers.drip.g);
-  s.start(at,Math.random()*3,.1)}
- timers.push(setTimeout(dropLoop,120));
-}
 /* thunder */
 function thunder(force){
  if(!ctx||!playing)return;
- const dist=force?.2+Math.random()*.3:Math.random(),sr=ctx.sampleRate,len=6+Math.random()*8,N=Math.floor(sr*len);
- const b=ctx.createBuffer(2,N,sr);
+ const dist=force?.2+Math.random()*.3:Math.random(),sr=22050,len=6+Math.random()*8,N=Math.floor(sr*len);
+ const b=ctx.createBuffer(1,N,sr);
  const bumps=[];for(let i=0;i<4+Math.random()*5;i++)bumps.push([Math.random()*len*.6+.2,.3+Math.random()*1.4,.3+Math.random()*.7]);
- for(let c=0;c<2;c++){const d=b.getChannelData(c);let l=0,l2=0;
+ {const d=b.getChannelData(0);let l=0,l2=0;
   for(let i=0;i<N;i++){const tt=i/sr,w=Math.random()*2-1;l=(l+.02*w)/1.02;l2+=.08*(w-l2);
    let env=Math.exp(-tt/(len*.35));for(const [bt,bw,ba] of bumps){const x=(tt-bt)/bw;env+=ba*Math.exp(-(x**2))*Math.exp(-tt/len)}
    const crack=dist<.4?Math.exp(-tt*7)*(1-dist*2.2):0;
-   d[i]=(l*3.2*env+l2*crack*.9)*Math.min(1,tt*30)}}
+   d[i]=(l*3.2*env+l2*crack*.5)*Math.min(1,tt*12)}}
  const s=ctx.createBufferSource();s.buffer=b;const f=ctx.createBiquadFilter();f.type='lowpass';f.frequency.value=140+(1-dist)*900+S.warm*400;
- const g=ctx.createGain();g.gain.value=(1-dist*.65)*.9;s.connect(f);f.connect(g);g.connect(layers.thunder.g);
+ const g=ctx.createGain();g.gain.value=(1-dist*.65)*.8;s.connect(f);f.connect(g);
+ if(ctx.createStereoPanner){const p=ctx.createStereoPanner();p.pan.value=Math.random()*1.2-.6;g.connect(p);p.connect(layers.thunder.g)}else g.connect(layers.thunder.g);
  const delay=.2+dist*2.2;s.start(ctx.currentTime+delay);
  bolt(1-dist);
 }
@@ -317,7 +314,7 @@ async function start(){
  if(!ctx)build();
  try{await ctx.resume()}catch(e){}
  playing=true;fadeMul=1;applyAll();set(master.gain,S.vol,1.2);
- retune();bellLoop();dropLoop();thunderLoop();
+ retune();bellLoop();thunderLoop();
  setTimer();
  $('play').classList.add('on');$('play').innerHTML='&#10074;&#10074;';$('play').setAttribute('aria-label','Stop');
  try{if(navigator.wakeLock)wake=await navigator.wakeLock.request('screen')}catch(e){}
